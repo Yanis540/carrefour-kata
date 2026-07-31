@@ -1,7 +1,7 @@
 import http from "node:http";
 import express from "express";
 import cors from "cors";
-import { FRONT_URLS, InTest, PORT, sizeLimit } from "@/config/env";
+import { InTest, PORT, sizeLimit } from "@/config/env";
 import { ExitCodes, HttpCodes } from "@/config/Errors";
 import System from "@/settings";
 import SetRouters from "@/routes/index";
@@ -15,7 +15,13 @@ app.set("trust proxy", 1);
 
 export const server = http.createServer(app);
 
-app.use(cors({ origin: FRONT_URLS }));
+// Open CORS, stated explicitly rather than relying on the library default. This API is a
+// public demo with no cookie and no session: authentication is an `Authorization: Basic`
+// header the client sets explicitly, and a browser never attaches it on its own, so there is
+// no cross-site request an origin allowlist would prevent — it would only mean redeploying
+// the API every time a frontend moves. An API holding a session cookie needs the opposite.
+// NOTE : this is only for the demo, in production  we would restrict the origin to your frontend domain.
+app.use(cors({ origin: "*" }));
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json({ limit: sizeLimit }));
 

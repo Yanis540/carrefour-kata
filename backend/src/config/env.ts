@@ -42,18 +42,6 @@ export const InDev = NODE_ENV === "DEV";
 export const InTest = NODE_ENV === "test";
 
 export const PORT = Number(CheckEnv("BACK_PORT", "4000"));
-
-/**
- * Allowed CORS origins, comma-separated.
- *
- * A list rather than a single value because one deployed API legitimately serves more than one
- * front end: the hosted app and a developer running `npm run dev` against it. With a single
- * origin, adding the second means breaking the first.
- */
-export const FRONT_URL = CheckEnv("FRONT_URL", "http://localhost:3000");
-export const FRONT_URLS = FRONT_URL.split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
 /** Maximum accepted JSON body, in bytes. Default 5 MiB. */
 export const sizeLimit = Number(CheckEnv("BACK_SIZE_LIMIT", "5242880"));
 

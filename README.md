@@ -64,10 +64,11 @@ time, so a containerised UI would need a rebuild every time the API URL changes.
 why it is deployed to Vercel rather than alongside the API — the two have genuinely different
 build and release shapes.
 
-`FRONT_URL` on the API is a **comma-separated** list of allowed CORS origins, defaulting to the
-hosted frontend plus `http://localhost:3000`. A single origin would mean choosing between the
-deployed app and a local one; the list means a developer can point `npm run dev` at the
-deployed API without redeploying it.
+**CORS is open.** This is a public demo API with no cookie and no session: authentication is an
+`Authorization: Basic` header the client sets explicitly, and a browser never attaches it on
+its own, so there is no cross-site request an origin allowlist would prevent. It would only
+mean redeploying the API every time a frontend moves. An API holding a session cookie would
+need the opposite decision.
 
 ## Tests
 

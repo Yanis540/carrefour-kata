@@ -39,9 +39,6 @@ services:
     environment:
       NODE_ENV: production
       BACK_PORT: 4000
-      # Comma-separated CORS origins. The hosted frontend first; localhost stays allowed so a
-      # developer can run `npm run dev` against this API without a redeploy.
-      FRONT_URL: ${FRONT_URL:-https://carrefour-kata.vercel.app,http://localhost:3000}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-carrefour}?schema=public
     ports:
       - "${BACK_PORT:-4000}:4000"
