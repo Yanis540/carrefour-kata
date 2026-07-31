@@ -1,0 +1,12 @@
+// Models arrive with the core feature slice (User, Message, KeywordRule).
+// This file currently declares only the datasource and the client generator, so
+// `prisma generate` and `prisma migrate deploy` are wired from the very first commit.
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}

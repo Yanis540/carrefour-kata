@@ -1,0 +1,47 @@
+{
+    "name": "backend",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Keyword-based support chatbot API — Express 5, Prisma, PostgreSQL.",
+    "type": "module",
+    "main": "dist/app.js",
+    "scripts": {
+        "dev": "tsx watch src/app.ts",
+        "build": "tsc && tsc-alias",
+        "start": "node dist/app.js",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "test:unit": "vitest run unit",
+        "typecheck": "tsc --noEmit",
+        "db:generate": "prisma generate",
+        "db:migrate": "prisma migrate dev",
+        "db:deploy": "prisma migrate deploy",
+        "db:seed": "tsx src/scripts/seed.ts",
+        "db:studio": "prisma studio",
+        "docker:up": "docker compose up -d --build",
+        "docker:down": "docker compose down",
+        "docker:logs": "docker compose logs -f backend"
+    },
+    "dependencies": {
+        "@prisma/client": "^6.19.3",
+        "cors": "^2.8.5",
+        "express": "^5.2.1",
+        "express-rate-limit": "^8.3.0",
+        "prisma": "^6.19.3",
+        "swagger-ui-express": "^5.0.1",
+        "winston": "^3.19.0",
+        "zod": "^4.4.3"
+    },
+    "devDependencies": {
+        "@types/cors": "^2.8.19",
+        "@types/express": "^5.0.6",
+        "@types/node": "^24.10.1",
+        "@types/supertest": "^6.0.3",
+        "@types/swagger-ui-express": "^4.1.8",
+        "supertest": "^7.1.4",
+        "tsc-alias": "^1.8.16",
+        "tsx": "^4.20.7",
+        "typescript": "^5.9.3",
+        "vitest": "^4.1.10"
+    }
+}

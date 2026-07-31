@@ -1,0 +1,48 @@
+# Postgres + the API in one command, from this directory:  docker compose up -d --build
+#
+# Every value is interpolated from `backend/.env` (gitignored, auto-loaded by compose).
+# The `:-` defaults are throwaway development values so the stack still boots for someone
+# who cloned the repo and copied nothing — no real credential is ever committed here.
+#
+# The frontend is deliberately NOT containerised: NEXT_PUBLIC_* is baked in at build time,
+# so a containerised UI would need a rebuild to change the API URL. Run it with `npm run dev`.
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: carrefour-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-carrefour}
+    ports:
+      # 5433 by default: a PostgreSQL installed on the machine usually holds 5432.
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-carrefour}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: carrefour-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      BACK_PORT: 4000
+      FRONT_URL: ${FRONT_URL:-http://localhost:3000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-carrefour}?schema=public
+    ports:
+      - "${BACK_PORT:-4000}:4000"
+
+volumes:
+  pgdata:

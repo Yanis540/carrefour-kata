@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+.next/
+next-env.d.ts
+
+# environment — every real env file. `*.env` does not match `*.env.example`,
+# so the templates stay tracked.
+*.env
+.env*.local
+
+# logs
+logs/
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
