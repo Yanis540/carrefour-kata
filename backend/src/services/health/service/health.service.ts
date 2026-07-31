@@ -2,7 +2,7 @@ import { HttpCodes } from "@/config/Errors";
 import type { IService } from "@/services/service.types";
 import { ErrorResponseC, SuccessResponseC } from "@/types/services.response";
 import { formatString } from "@/utils/Strings";
-import { db } from "@/libs/db";
+import { db } from "@/model/db";
 import healthLogs, { healthLogger, type IHealthLogs } from "./health.logs";
 
 export type HealthStatusT = {

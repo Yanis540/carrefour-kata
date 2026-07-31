@@ -1,7 +1,3 @@
-// Models arrive with the core feature slice (User, Message, KeywordRule).
-// This file currently declares only the datasource and the client generator, so
-// `prisma generate` and `prisma migrate deploy` are wired from the very first commit.
-
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -9,4 +5,84 @@ datasource db {
 
 generator client {
   provider = "prisma-client-js"
+}
+
+/// A person using the chatbot. Credentials are checked on every request (HTTP Basic), so the
+/// username is the login and `password_hash` is a scrypt digest — never the password itself.
+model User {
+  id            String   @id @default(uuid())
+  username      String   @unique
+  password_hash String
+  created_at    DateTime @default(now())
+
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+/// A chat thread. It belongs to exactly one user, and every read goes through that ownership:
+/// a conversation is invisible to anyone but its owner.
+model Conversation {
+  id         String   @id @default(uuid())
+  user_id    String
+  title      String   @default("New conversation")
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user     User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  // The conversation list is "mine, most recently active first".
+  @@index([user_id, updated_at])
+  @@map("conversations")
+}
+
+/// Who wrote a message: the person, or the bot answering them.
+enum MessageSender {
+  USER
+  SYSTEM
+}
+
+model Message {
+  id              String        @id @default(uuid())
+  conversation_id String
+  sender          MessageSender
+  content         String
+  /// Which rule produced this answer — null for user messages and for fallback replies.
+  /// Kept for traceability: it makes "why did the bot say that?" answerable from the data.
+  matched_rule_id String?
+  /// The quick replies offered alongside this answer, snapshotted at the time it was sent.
+  /// Denormalised on purpose: editing a rule later must not rewrite what the user was shown.
+  suggestions     String[]
+  created_at      DateTime      @default(now())
+
+  conversation Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  matched_rule KeywordRule? @relation(fields: [matched_rule_id], references: [id], onDelete: SetNull)
+
+  // History is read newest-first, one conversation at a time.
+  @@index([conversation_id, created_at])
+  @@map("messages")
+}
+
+/// A keyword → answer pair. Seeded from `src/model/seed/keyword-rules.ts` on every boot, which
+/// is why `slug` exists: it is the natural key the upsert matches on.
+model KeywordRule {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  keywords    String[]
+  response    String
+  /// Follow-up prompts shown as clickable chips under this answer. Each one is a phrase that
+  /// matches another rule, so tapping it is exactly like typing it — no special endpoint.
+  suggestions String[]
+  /// Disambiguates overlapping keywords — 10 = specific intent, 0 = catalogue answer.
+  priority    Int      @default(0)
+  /// The answer used when nothing matched. Exactly one rule carries it.
+  is_fallback Boolean  @default(false)
+  enabled     Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  messages Message[]
+
+  @@map("keyword_rules")
 }

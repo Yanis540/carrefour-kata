@@ -2,6 +2,8 @@ import type { Application } from "express";
 import { HttpCodes } from "@/config/Errors";
 import { SuccessResponse } from "@/utils/Response";
 import { healthRouter } from "@/services/health/health.route";
+import { authRouter } from "@/services/auth/auth.route";
+import { conversationsRouter } from "@/services/conversation/conversation.route";
 
 /** Every router the API exposes, mounted in one place. */
 export default function SetRouters(app: Application): void {
@@ -16,4 +18,6 @@ export default function SetRouters(app: Application): void {
     );
 
     app.use("/health", healthRouter);
+    app.use("/api/auth", authRouter);
+    app.use("/api/conversations", conversationsRouter);
 }

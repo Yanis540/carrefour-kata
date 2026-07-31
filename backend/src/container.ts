@@ -1,17 +1,24 @@
 import { log } from "@/utils/Function";
+import { AuthService, type IAuthService } from "@/services/auth";
+import {
+    ConversationService,
+    KeywordStrategy,
+    type IConversationService,
+    type IKeywordStrategy,
+} from "@/services/conversation";
 import { HealthService, type IHealthService } from "@/services/health";
 
 /**
  * Composition root.
  *
- * Every service is constructed exactly once, here, through {@link register} — which also
- * records its declared dependency edges. Services reach each other through the `services`
- * registry at call time rather than through constructor injection, so two features can
- * collaborate without their modules importing each other and forming a cycle.
+ * Every service is constructed exactly once, here, through {@link register} — which also records
+ * its declared dependency edges. Services reach each other through the `services` registry at
+ * call time rather than through constructor injection, so two features can collaborate without
+ * their modules importing each other and forming a cycle.
  *
- * External boundaries (the reply strategy, later) are swappable: the test bootstrap calls
- * {@link configureContainer} with a fake BEFORE {@link initServices}, so no test depends on the
- * production implementation.
+ * The reply strategy is the one genuinely swappable boundary: {@link configureContainer} lets
+ * the test bootstrap inject a fake before {@link initServices} runs, and shipping an LLM-backed
+ * bot would be a single line below.
  */
 
 export type ServiceRegistration = { name: string; deps: string[] };
@@ -27,13 +34,28 @@ export function register<T>(name: string, instance: T, deps: string[] = []): T {
 /** Every registration, in wiring order. */
 export const getRegistrations = (): ServiceRegistration[] => [...registrations];
 
+export type ContainerOverrides = {
+    strategy?: IKeywordStrategy;
+};
+
+let overrides: ContainerOverrides = {};
+
+/**
+ * Inject fakes — MUST be called before {@link initServices}. The test bootstrap is the only
+ * caller; production never touches it and keeps the real implementations.
+ */
+export const configureContainer = (next: ContainerOverrides): void => {
+    overrides = next;
+};
+
 /**
  * The wired service instances, typed by their INTERFACES — controllers and tests never hold a
- * concrete class. Populated by {@link initServices} before `listen` in production and in
- * `beforeAll` in tests, so any handler reading `services.x` finds it constructed.
+ * concrete class.
  */
 export type Services = {
     healthService: IHealthService;
+    authService: IAuthService;
+    conversationService: IConversationService;
 };
 
 export const services = {} as Services;
@@ -48,6 +70,14 @@ export const initServices = async (): Promise<void> => {
     registrations.length = 0;
 
     services.healthService = register("HealthService", new HealthService());
+    services.authService = register("AuthService", new AuthService());
 
-    log("🟢 All services initialized");
+    const strategy = overrides.strategy ?? new KeywordStrategy();
+    services.conversationService = register(
+        "ConversationService",
+        new ConversationService({ strategy }),
+        [`strategy:${strategy.name}`]
+    );
+
+    log(`🟢 All services initialized (reply strategy: ${strategy.name})`);
 };

@@ -91,12 +91,27 @@ Every endpoint answers one of two envelopes — there is no third shape:
 and the tests switch on it, never on `message`. The `error` detail is only serialised in
 development.
 
-| Method | Path | Answers |
-|--------|------|---------|
-| GET | `/` | API identity |
-| GET | `/health` | uptime and database reachability |
+Authentication is **HTTP Basic**: every call below the `/api/conversations` prefix carries
+`Authorization: Basic base64(username:password)`.
 
-_The chat and user endpoints land with the next slice._
+| Method | Path | Answers | Errors |
+|--------|------|---------|--------|
+| GET | `/` | API identity | — |
+| GET | `/health` | uptime and database reachability | — |
+| POST | `/api/auth/signup` | `201` the created user | `400` invalid, `409` username taken |
+| POST | `/api/auth/login` | `200` the user | `400` invalid, `401` wrong credentials |
+| GET | `/api/auth/me` | `200` the signed-in user | `401` |
+| GET | `/api/conversations` | `200` the caller's conversations, most recent first | `401` |
+| POST | `/api/conversations` | `201` a new conversation | `400`, `401` |
+| GET | `/api/conversations/:id/messages` | `200` history, **newest first**, paginated | `400`, `401`, `404` |
+| POST | `/api/conversations/:id/messages` | `201` `{ user_message, system_message }` | `400`, `401`, `404`, `429` |
+
+`?page=1` is the most recent slice and each next page walks further back in time — a chat opens
+at the end of the thread, not at its beginning.
+
+A conversation belonging to somebody else answers **404, not 403**: a 403 would confirm that the
+id exists, which is itself a leak. The ownership check is part of the query (`where: { id,
+user_id }`), so it cannot be forgotten by a caller.
 
 ## Architecture
 
@@ -114,11 +129,86 @@ route  →  controller  →  service  →  db/models  →  Prisma
   service boot are awaited *before* the server listens, and tests boot through the same path.
 - **`src/services/<domain>/`** — one folder per feature: `<d>.controller.ts`, `<d>.route.ts` and a
   `service/` holding the service, its zod validators, its rate limiters and its log dictionary.
+- **`src/model/`** — everything Prisma: the client, one `<entity>.model.ts` per table with its
+  `Select` preset, and `seed/` holding the declared keyword catalogue. Services never touch `db`
+  directly, so the shape a row is read with lives in one place — that is what keeps
+  `password_hash` out of every user response.
 - **`src/utils/Response.ts`** — the only place that writes to the wire. Zod errors become 400s
   with field-level messages, Prisma errors become opaque 500s.
 
 Services never throw and never touch `res`: they return a `SuccessResponseC` / `ErrorResponseC`,
 which makes them testable by reading a return value.
+
+### How the bot answers
+
+```
+ConversationService  →  IKeywordStrategy  →  KeywordStrategy  →  keyword.matcher (pure)
+```
+
+`ConversationService` orchestrates — ownership, persistence, ordering — and never learns that
+keyword rules exist. `IKeywordStrategy` is the one abstraction in the backend that earns its
+keep, because the reply logic is the part genuinely likely to change; the container decides
+which implementation is wired, and a test can swap in a fake with `configureContainer`.
+
+The matching itself is pure functions over a plain array — no database, no clock — so every
+edge case is a function call: whole-word matching (`pricing` must not fire on *surprising*),
+accents and punctuation, multi-word phrases, and a deterministic tie-break by
+`priority → hit count → slug`. The catalogue overlaps on purpose: *"cancel my subscription"*
+hits both `cancel` and `plans`, and priority is what makes the answer predictable.
+
+The 23 rules live in `src/model/seed/keyword-rules.ts` and are upserted by `System.Start()` on
+every boot, so a fresh database is never an empty chatbot and editing an answer ships with the
+code.
+
+### Quick replies
+
+A keyword bot is only as good as the user's guesses about what it understands, so every rule
+carries `suggestions` — follow-up questions rendered as chips under its answer. Tapping one
+sends it as an ordinary message: no special endpoint, no second code path.
+
+That convenience has a failure mode, since a chip's *wording* decides what comes back rather
+than its intent. `System.Start()` runs the real matcher over every seeded suggestion and warns
+about the two ways it goes wrong:
+
+- **dangling** — nothing matches, so the chip answers with the fallback: the bot offered
+  something it cannot honour;
+- **self-loop** — the chip resolves back to the rule that offered it, so tapping it repeats the
+  same answer and the conversation goes nowhere.
+
+Both are invisible in production and obvious in a log line. Writing the check caught three real
+defects in the seed: *"How much storage do I get?"* answered about **pricing**, because "how
+much" is a pricing keyword and won the tie-break; and two rules suggested themselves.
+
+Suggestions are also snapshotted onto the message row, not read from the rule at display time —
+editing a rule later must not rewrite what a user was actually shown.
+
+### Frontend
+
+`app/` is routing only, `features/` holds logic and never JSX, `components/` holds JSX and
+consumes exactly one hook each. Axios appears in a single file (`features/auth/lib/api.ts`).
+
+`context/auth/AuthContext.tsx` is the only place routing and authentication meet: a regex table
+of protected and auth-only routes, and a redirect with a visible message. No page carries a
+guard of its own — adding a route means adding a regex.
+
+The app owns exactly one viewport and the page itself never scrolls: `h-dvh` +
+`overflow-hidden` on the shell, `min-h-0` on every flex ancestor (without it `flex-1` refuses to
+shrink below its content and the overflow escapes to the document), and the message list as the
+single scroll container. New messages scroll it to the bottom, keyed on the newest message's
+id — loading *older* pages leaves the reading position alone, which is the opposite of what
+keying on message count would do.
+
+The typing indicator has a 600 ms floor. A keyword lookup answers in milliseconds, so without
+one it appears and vanishes inside a single frame and the reply seems to teleport. The floor
+only ever pads a fast answer; a slow one has already spent longer than it.
+
+Sending does **not** re-fetch the history. `POST /messages` already returns both rows, so they
+are written straight into the query cache in the same commit that drops the optimistic bubble
+and hides the indicator. Beyond saving a request, this is what keeps a slow connection honest:
+with a follow-up GET, the optimistic bubble was cleared while the real rows were still in
+flight, and on 2G the message the user had just sent visibly disappeared for a couple of
+seconds. Verified under Chrome's 2G emulation — the sent bubble never vanishes, the answer and
+the indicator are never on screen together, and there is never a frame with neither.
 
 ## Technical choices
 
@@ -138,11 +228,35 @@ which makes them testable by reading a return value.
   are genuinely independent.
 - **`prisma` is a runtime dependency** — the container applies its own migrations at boot, so it
   needs the CLI.
+- **HTTP Basic, not JWT** — the kata does not ask for authentication, so this is the smallest
+  mechanism that is still honest: a username, a password, and a `bcrypt` digest. It is confined
+  to `middlewares/auth.middleware.ts`, which resolves the header into `req.user`; replacing it
+  with a token scheme means rewriting that one file, because no route ever sees a credential.
+  Sign-in answers the same error for an unknown username and a wrong password, so the endpoint
+  cannot be used to enumerate accounts.
+- **The password is kept in `localStorage`** — this follows directly from Basic auth: the client
+  has to replay the credentials on every request, and there is no session to hold instead. It is
+  the honest cost of the choice above, and it is why a real deployment would use a short-lived
+  token. Only `features/auth/lib/api.ts` reads the store, so the blast radius of changing it is
+  one file.
+- **One conversation per user in the UI** — the API is per-conversation and already supports
+  several, but the kata is a single support thread, so the client opens the most recent one and
+  creates it if the account has none. Adding a conversation switcher needs no backend change.
 
 ## Limits
 
-- No authentication — out of scope for the kata. The client sends its user id in a header, which
-  is the seam a JWT would occupy.
-- No frontend tests.
-- Work in progress: this commit is the project skeleton (tooling, architecture, Docker, health
-  endpoint). The chatbot itself follows.
+- **No frontend tests** — a deliberate scope decision. If the time were there, the first two
+  would be `useChat` (optimistic bubble, then reconciliation) and the 401 path that signs a
+  stale session out.
+- **Backend tests, Swagger and the `.http` files are not in yet** — they are the next slice.
+- **Offset pagination**, not cursor-based. New messages are only ever appended by the person
+  reading, and sending invalidates every loaded page, so the classic "rows shift under you"
+  problem cannot show up here. At real scale, keyset pagination on `(created_at, id)` would
+  replace it.
+- **No rule administration UI.** The catalogue is code, edited in
+  `src/model/seed/keyword-rules.ts` and upserted at boot.
+- **English catalogue only** — the matcher normalises accents, so *"combien ça coûte"* is
+  matched correctly against its keywords, but no French keywords are seeded, so it answers with
+  the fallback.
+- `npm audit` reports advisories in `sharp`, pulled in transitively by Next 16 for image
+  optimisation. The only remediation npm offers is downgrading Next to 9.x, so it stands.
