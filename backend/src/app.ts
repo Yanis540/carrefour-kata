@@ -1,7 +1,7 @@
 import http from "node:http";
 import express from "express";
 import cors from "cors";
-import { FRONT_URL, InTest, PORT, sizeLimit } from "@/config/env";
+import { FRONT_URLS, InTest, PORT, sizeLimit } from "@/config/env";
 import { ExitCodes, HttpCodes } from "@/config/Errors";
 import System from "@/settings";
 import SetRouters from "@/routes/index";
@@ -15,7 +15,7 @@ app.set("trust proxy", 1);
 
 export const server = http.createServer(app);
 
-app.use(cors({ origin: FRONT_URL }));
+app.use(cors({ origin: FRONT_URLS }));
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json({ limit: sizeLimit }));
 

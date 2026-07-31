@@ -3,6 +3,19 @@
 A keyword-based support chatbot: an Express API that answers a message from rules stored in
 PostgreSQL, and a Next.js chat interface.
 
+## Live
+
+| | |
+|---|---|
+| **Application** | https://carrefour-kata.vercel.app |
+| **API** | https://out-of-scope.airnext.app |
+| **Swagger** | https://out-of-scope.airnext.app/docs |
+| **Health** | https://out-of-scope.airnext.app/health |
+
+The frontend is on Vercel; the API and its PostgreSQL run as one Docker Compose stack on a
+Coolify server. Sign up with any username and password (8 characters minimum) — accounts are
+independent and each one only ever sees its own conversation.
+
 The repository holds two **independent** npm projects. Neither depends on the other's install:
 `backend/` can be built and shipped on its own, and so can `frontend/`.
 
@@ -47,7 +60,14 @@ npm run dev                   # http://localhost:3000
 ```
 
 The frontend is deliberately **not** containerised: `NEXT_PUBLIC_*` values are inlined at build
-time, so a containerised UI would need a rebuild every time the API URL changes.
+time, so a containerised UI would need a rebuild every time the API URL changes. That is also
+why it is deployed to Vercel rather than alongside the API — the two have genuinely different
+build and release shapes.
+
+`FRONT_URL` on the API is a **comma-separated** list of allowed CORS origins, defaulting to the
+hosted frontend plus `http://localhost:3000`. A single origin would mean choosing between the
+deployed app and a local one; the list means a developer can point `npm run dev` at the
+deployed API without redeploying it.
 
 ## Tests
 
@@ -117,8 +137,9 @@ user_id }`), so it cannot be forgotten by a caller.
 
 ### Swagger
 
-`http://localhost:4000/docs` — every endpoint, with Basic auth wired into the **Authorize**
-button, so the whole API is exercisable from the browser.
+[https://out-of-scope.airnext.app/docs](https://out-of-scope.airnext.app/docs) — or
+`http://localhost:4000/docs` when running locally. Every endpoint, with Basic auth wired into
+the **Authorize** button, so the whole API is exercisable from the browser.
 
 The document is **generated from the same zod schemas the routes validate with**
 (`src/docs/openapi.ts`): `sendMessageSchema` is the single definition of what `POST /messages`
