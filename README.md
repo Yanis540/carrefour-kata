@@ -98,6 +98,8 @@ Authentication is **HTTP Basic**: every call below the `/api/conversations` pref
 |--------|------|---------|--------|
 | GET | `/` | API identity | — |
 | GET | `/health` | uptime and database reachability | — |
+| GET | `/docs` | Swagger UI — try any endpoint from the browser | — |
+| GET | `/docs.json` | the raw OpenAPI 3.0 document | — |
 | POST | `/api/auth/signup` | `201` the created user | `400` invalid, `409` username taken |
 | POST | `/api/auth/login` | `200` the user | `400` invalid, `401` wrong credentials |
 | GET | `/api/auth/me` | `200` the signed-in user | `401` |
@@ -112,6 +114,19 @@ at the end of the thread, not at its beginning.
 A conversation belonging to somebody else answers **404, not 403**: a 403 would confirm that the
 id exists, which is itself a leak. The ownership check is part of the query (`where: { id,
 user_id }`), so it cannot be forgotten by a caller.
+
+### Swagger
+
+`http://localhost:4000/docs` — every endpoint, with Basic auth wired into the **Authorize**
+button, so the whole API is exercisable from the browser.
+
+The document is **generated from the same zod schemas the routes validate with**
+(`src/docs/openapi.ts`): `sendMessageSchema` is the single definition of what `POST /messages`
+accepts, and the validator middleware, the controller's typed parse and this page all read it.
+A hand-written spec drifts the first time a field changes and then quietly lies; this one cannot.
+Query parameters are derived the same way from `paginationSchema`, and each documented error
+references the `type` constant from the service's own log dictionary, so a renamed code shows up
+in the docs too.
 
 ## Architecture
 
@@ -248,7 +263,7 @@ the indicator are never on screen together, and there is never a frame with neit
 - **No frontend tests** — a deliberate scope decision. If the time were there, the first two
   would be `useChat` (optimistic bubble, then reconciliation) and the 401 path that signs a
   stale session out.
-- **Backend tests, Swagger and the `.http` files are not in yet** — they are the next slice.
+- **Backend tests and the `.http` files are not in yet** — they are the next slice.
 - **Offset pagination**, not cursor-based. New messages are only ever appended by the person
   reading, and sending invalidates every loaded page, so the classic "rows shift under you"
   problem cannot show up here. At real scale, keyset pagination on `(created_at, id)` would
