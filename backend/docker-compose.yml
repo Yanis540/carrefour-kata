@@ -18,7 +18,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-carrefour}
     ports:
       # 5433 by default: a PostgreSQL installed on the machine usually holds 5432.
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "${POSTGRES_PORT:-5441}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
