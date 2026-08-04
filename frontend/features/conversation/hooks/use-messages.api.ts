@@ -2,12 +2,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "@/features/auth/lib/api";
-import type { MessageT, PaginationResultT, SuccessResponseT } from "@/types/api";
-
-type MessagesResponse = SuccessResponseT<{
-    messages: MessageT[];
-    pagination: PaginationResultT;
-}>;
+import { toChronological, type MessagesPageT } from "@/features/conversation/lib/history";
 
 const PAGE_SIZE = 30;
 
@@ -27,7 +22,7 @@ export const useMessages = (conversationId?: string) => {
         enabled: !!conversationId,
         initialPageParam: 1,
         queryFn: async ({ pageParam }) =>
-            api<MessagesResponse>(
+            api<MessagesPageT>(
                 `/api/conversations/${conversationId}/messages?page=${pageParam}&limit=${PAGE_SIZE}`
             ),
         getNextPageParam: (last) => {
@@ -36,9 +31,8 @@ export const useMessages = (conversationId?: string) => {
         },
     });
 
-    const messages: MessageT[] = (query.data?.pages ?? [])
-        .flatMap((page) => page.data.messages)
-        .reverse();
+    // Newest-first pages become the order the chat renders — see `lib/history.ts`.
+    const messages = toChronological(query.data?.pages ?? []);
 
     return {
         messages,

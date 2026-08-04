@@ -73,10 +73,43 @@ need the opposite decision.
 ## Tests
 
 ```bash
-cd backend
-npm test                      # full suite (needs the database)
-npm run test:unit             # pure unit tests, no database required
+cd backend  && npm test       # Vitest — 25 tests
+cd frontend && npm test       # Jest   — 27 tests
 ```
+
+**Neither suite needs any infrastructure.** No database, no running API, no real browser — so a
+reviewer who cannot start Postgres still gets a green run. The backend suite is verified against
+a deliberately unreachable `DATABASE_URL`: importing a service pulls in the Prisma client, but
+nothing ever opens a connection. The frontend component tests run in jsdom (per-file
+`@jest-environment` docblock — the pure-logic tests stay in node), driving the real components
+through Testing Library selectors and user events.
+
+What they cover — chosen as the logic that is genuinely easy to get wrong, not for a coverage
+number:
+
+| Suite | File | Covers |
+|---|---|---|
+| Vitest | `conversation/unit/keyword.matcher` | whole-word matching (`pricing` must not fire on *surprising*), accents, multi-word phrases, and the `priority → hits → slug` tie-break |
+| Vitest | `conversation/unit/keyword.strategy` | match → fallback → `null`, through the injected `loadRules` seam |
+| Vitest | `conversation/unit/catalogue` | invariants over the **shipped** rules: no quick reply that answers with the fallback, no self-loop, one fallback, unique slugs |
+| Jest | `features/conversation/lib/history` | newest-first pages → chronological render order, and the optimistic cache merge behind the slow-connection fix |
+| Jest | `util/error.handler` | backend `message` surfaced verbatim, network failure, 401 detection |
+| Jest (jsdom) | `components/chat/chat-composer` | Enter sends and clears, Shift+Enter breaks the line, empty/over-limit/pending cannot send, the counter appears |
+| Jest (jsdom) | `components/chat/quick-replies` | one button per chip, tapping sends its exact wording, empty renders nothing, disabled chips don't fire |
+| Jest (jsdom) | `components/chat/message-bubble` | content + time render, pending reads as "Sending…", initials only on the user's side |
+
+The catalogue test is the one that has already earned its place: the same check, as a boot-time
+warning, caught three real defects — a chip promising storage information that answered about
+pricing, and two rules that suggested themselves.
+
+Each test was confirmed to actually fail when the code it covers is broken (whole-word matching
+replaced by a substring check; `priority` dropped from the tie-break; the exchange pair
+reversed; the chronological flip removed). A suite that stays green against broken code is worse
+than no suite.
+
+The composer test paid for itself immediately: it caught that Enter-to-send left a stray
+newline in the field — the keydown's default action fired after the send had cleared it. Fixed
+with a `preventDefault`, and confirmed in a real browser afterwards.
 
 ## Versions used during development
 
@@ -90,7 +123,8 @@ npm run test:unit             # pure unit tests, no database required
 | Prisma | 6.19.3 |
 | zod | 4.4.3 |
 | winston | 3.19.0 |
-| Vitest | 4.1.10 |
+| Vitest (backend) | 4.1.10 |
+| Jest (frontend) | 30.4.2 + Testing Library 16.3.2 |
 | Next.js | 16.2.12 |
 | React | 19.2.4 |
 | Tailwind CSS | 4.3.3 |
@@ -282,10 +316,13 @@ the indicator are never on screen together, and there is never a frame with neit
 
 ## Limits
 
-- **No frontend tests** — a deliberate scope decision. If the time were there, the first two
-  would be `useChat` (optimistic bubble, then reconciliation) and the 401 path that signs a
-  stale session out.
-- **Backend tests and the `.http` files are not in yet** — they are the next slice.
+- **The suites are unit-level only, deliberately.** What that leaves untested is worth naming
+  rather than leaving a reader to assume the coverage is exhaustive: ownership isolation
+  (404-not-403), the error envelope, the Basic-auth middleware and the `/docs` contract are all
+  HTTP-level behaviours needing supertest and a test database, and the data hooks need a
+  renderer with a mocked network. Both were verified by hand instead — with `curl` for the API
+  and a scripted browser pass for the UI, including a 2G emulation for the send path.
+- **The `.http` files are not in yet.**
 - **Offset pagination**, not cursor-based. New messages are only ever appended by the person
   reading, and sending invalidates every loaded page, so the classic "rows shift under you"
   problem cannot show up here. At real scale, keyset pagination on `(created_at, id)` would

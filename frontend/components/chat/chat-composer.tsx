@@ -31,8 +31,13 @@ export function ChatComposer({ onSend, disabled, isSending }: ChatComposerProps)
     };
 
     // Enter sends, Shift+Enter breaks the line — the convention every chat client uses.
+    // preventDefault matters: without it the keydown's default action inserts a newline AFTER
+    // the send has cleared the field, leaving a stray "\n" behind.
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === "Enter" && !event.shiftKey) submit();
+        if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            submit();
+        }
     };
 
     return (

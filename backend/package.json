@@ -11,7 +11,6 @@
         "start": "node dist/app.js",
         "test": "vitest run",
         "test:watch": "vitest",
-        "test:unit": "vitest run unit",
         "typecheck": "tsc --noEmit",
         "db:generate": "prisma generate",
         "db:migrate": "prisma migrate dev",
